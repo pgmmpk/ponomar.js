@@ -1,14 +1,22 @@
 {
   "name": "ponomar",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Orthodox Christian Paschalion and Liturgical Readings",
-  "main": "build/index.js",
-  "module": "src/index.js",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./fs": "./src/DatabaseFs.js"
+  },
+  "files": [
+    "src/*.js",
+    "!src/*.test.js"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "lint": "jshint src/*.js",
-    "test": "ava -v src/*.test.js",
-    "stress": "ava -v stress/stress.test.js",
-    "build": "rollup -c"
+    "test": "node --test \"src/*.test.js\"",
+    "stress": "node stress/compare.js"
   },
   "repository": {
     "type": "git",
@@ -27,23 +35,7 @@
     "url": "https://github.com/pgmmpk/ponomar.js/issues"
   },
   "homepage": "https://github.com/pgmmpk/ponomar.js#readme",
-  "devDependencies": {
-    "ava": "^2.4.0",
-    "jsdom": "^15.2.1",
-    "jshint": "^2.10.3",
-    "require-extension-hooks": "^0.3.3",
-    "require-extension-hooks-babel": "^1.0.0",
-    "rollup": "^1.27.0"
-  },
-  "ava": {
-    "require": [
-      "./.avaconfig.js"
-    ]
-  },
-  "babel": {
-    "sourceMaps": "inline"
-  },
   "dependencies": {
-    "@innodatalabs/lxmlx-js": "^2.0.1"
+    "@xmldom/xmldom": "^0.9.8"
   }
 }

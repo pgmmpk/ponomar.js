@@ -3,51 +3,45 @@
 
 JS libraries to compute liturgical readings.
 
-Includes usefult tools:
+Includes useful tools:
 
 - sunrise/sunset computation
-- Julian/Gregorian date convertion
+- Julian/Gregorian date conversion
 - Ponomar api to load day's commemorations and liturgical readings
 
 ## Building
 
-If you checked out this repository without the `--recursive` flag, you need to
-fetch ponomar data sub-module with:
-```
-git submodule update --init --recursive
-```
+Plain ES modules with no build step: they run as-is in Node 22+, Bun and modern browsers.
+The only dependency, `@xmldom/xmldom`, is loaded in Node; browsers use their built-in `DOMParser`.
 
-Then, lint, test, and build:
+Tests need the Ponomar data sub-module. If you cloned without `--recursive`:
 ```bash
-npm i
-make
+git submodule update --init --depth 1
 ```
 
-### Stress testing
-Stress does comparison with legacy PERL Ponomar software. Steps are:
+Then:
+```bash
+npm install
+npm test
+```
 
-1. Run Ponomar's `Dump.pm` tool to dump PERL Ponomar output for each day and each language. This creates
-   a number of JSON files.
+### Comparing with the Perl API
+
+`stress/compare.js` checks this library against the Perl
+[perl-ponomar-api](https://github.com/typiconman/perl-ponomar-api) day by day and language by language:
+
+1. Dump the Perl output with `Dump.pm` (needs Perl with `XML::Parser`, `YAML::Tiny`, `File::ShareDir`).
+   It writes one JSON file per day:
+    ```bash
+    PERL5LIB=../perl-ponomar-api/lib perl Dump.pm 1/1/2025 1/1/2026 dump/2025
     ```
-    mkdir dump
-    PONOMAR_DB=ponomar/Ponomar/languages perl -I../perl-ponomar-api/lib \
-        Dump.pm 1/1/2019 1/1/2020 dump/2019
-    PONOMAR_DB=ponomar/Ponomar/languages perl -I../perl-ponomar-api/lib \
-        Dump.pm 1/1/2020 1/1/2021 dump/2020
-    PONOMAR_DB=ponomar/Ponomar/languages perl -I../perl-ponomar-api/lib \
-        Dump.pm 1/1/2021 1/1/2022 dump/2021
-    PONOMAR_DB=ponomar/Ponomar/languages perl -I../perl-ponomar-api/lib \
-        Dump.pm 1/1/2022 1/1/2023 dump/2022
-    PONOMAR_DB=ponomar/Ponomar/languages perl -I../perl-ponomar-api/lib \
-        Dump.pm 1/1/2023 1/1/2024 dump/2023
+   (dates are Julian, `M/D/YYYY`; the Perl API finds the data through `File::ShareDir` or its `DATAPATH`).
+2. Run the comparison on the same data:
+    ```bash
+    PONOMAR_DB=ponomar/Ponomar/languages node stress/compare.js dump/2025
     ```
-2. Set an environment variable `PONOMAR_DUMP` that points to the root directory containing these
-   JSON files. Optional (by default will use `ponomar/Ponomar/languages`)
-3. Run `make strss` (not a typo) to make this code repeat the same computaions in 
-   JavaScript and compare the result with the dumped JSON files.
-    ```
-    make strss
-    ```
+   It prints how many days are identical and the first example of each kind of difference,
+   and exits with 1 if anything differs. On the 2025–2027 data (7665 day/language pairs) all are identical.
 
 ## Using
 
@@ -113,24 +107,24 @@ To use `Ponomar` API one needs:
 3. Database object, representing Ponomar data files (see more below)
 
 ```js
-import { Ponomar, JDate, DatabaseFs } from 'Ponomar';
+import { Ponomar, JDate } from 'ponomar';
+import { DatabaseFs } from 'ponomar/fs';
 
 const db = new DatabaseFs('ponomar/Ponomar/languages').lang('en');
-const today = new JDate();
+const now = new Date();
+const today = JDate.fromGregorian({ year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() });
 const ponomar = new Ponomar(db, today);
 
 console.log(ponomar.tone);
 // 8
-ponomar.saints.forEach(saint => {
-    console.log(saint.name, saint.info);
-    saint.services.forEach(service => {
-        console.log('\t', service.type);
-        service.readings.forEach(reading => {
-            console.log(reading.reading, reading.pericope);
-        });
-        const iconUrl = service.icons;
-    });
-});
+for (const saint of ponomar.saints) {
+    console.log(saint.name?.Nominative);
+    for (const service of saint.services ?? []) {
+        for (const reading of service.readings ?? []) {
+            console.log('\t', service.type, reading.reading, reading.pericope);
+        }
+    }
+}
 ```
 
 #### Ponomar Database objects
@@ -142,11 +136,13 @@ several implementations of `Database` class.
 1. `DatabaseFs` - reads data from disk (can only be used with `node` programs as file
    access is not available in browsers)
    ```js
+   import { DatabaseFs } from 'ponomar/fs';
    const db = new DatabaseFs('ponomar/Ponomar/languages');
    ```
 
-2. `DatabaseHttp` - reads data (in JSON format) from a URL
+2. `DatabaseHttp` - reads data from a URL serving one JSON object that maps file paths
+   (as under `ponomar/Ponomar/languages`, e.g. `en/xml/01/01.xml`) to their text
    ```js
-   const db = await DatabaseHttl.load('https://ponomar.net/db.json');
+   const db = await DatabaseHttp.load('https://ponomar.net/db.json');
    ```
    Note that we load asynchronously.

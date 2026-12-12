@@ -1,20 +1,20 @@
-import test from 'ava';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
 import { DatabaseFs } from './DatabaseFs.js';
 
-const PONOMAR_DB = process.env.PONOMAR_DB || 'ponomar/Ponomar/languages';
+const PONOMAR_DB = process.env.PONOMAR_DB ?? new URL('../ponomar/Ponomar/languages', import.meta.url).pathname;
 const db = new DatabaseFs(PONOMAR_DB);
 
-test('triodion', t => {
+test('triodion', () => {
     const result = db.lang('en').triodion(20);
-    t.is(result, `<DAY>\r
+    assert.equal(result, `<DAY>\r
 <SAINT SId="0" CId="9820" Tone="((ndayP - dow) / 7) % 8"/>\r
 </DAY>`);
 });
 
-test('lives', t => {
-    t.plan(1);
+test('lives', () => {
     for ( const text of db.lang('cu').lives(923)) {
-        t.is(text, `<SAINT>\r
+        assert.equal(text, `<SAINT>\r
 <NAME Nominative="Прпⷣбнагѡ ѳѡмы̀ ю҆ро́дивагѡ (ок. 546-560)"/>\r
 <NAME Short="Прпⷣбнагѡ ѳѡмы̀"/>\r
 </SAINT>\r

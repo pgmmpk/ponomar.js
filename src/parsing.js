@@ -1,94 +1,98 @@
-import { fromString, scan, withPeer, ENTER, EXIT, TEXT } from '@innodatalabs/lxmlx-js';
 import evaluate from './evaluate.js';
 import assert from './assert.js';
 
+// Browsers have DOMParser built in; Node does not.
+const { DOMParser } = globalThis.DOMParser ? globalThis : await import('@xmldom/xmldom');
+
+export const ENTER = 'enter';
+export const EXIT = 'exit';
+export const TEXT = 'text';
+
+const ELEMENT_NODE = 1;
+const TEXT_NODE = 3;
+const CDATA_SECTION_NODE = 4;
+
 /**
- * Hides parts of XML tree that do not pass expression in "Cmd" attribute.
+ * Walks the XML tree, yielding {type: ENTER, tag, attrib}, {type: TEXT, text} and {type: EXIT, tag} events.
+ * Elements whose "Cmd" attribute evaluates to false in `context` are skipped together with their content.
+ * Without a context every element is kept.
  */
 export function* scanFilter(text, context) {
-    const xml = fromString(text);
-    const stack = [];
-    let skip = false;
-    for (const e of scan(xml)) {
-        if (e.type === ENTER) {
-            if (skip) {
-                stack.push(false);
-                continue;
-            }
-            if (e.attrib.Cmd !== undefined) {
-                const take = context === undefined ? true : evaluate(e.attrib.Cmd, context);
-                if (!take) {
-                    skip = true;
-                    stack.push(true);
-                    continue;
-                }
-            }
-            stack.push(false);
-            yield e;
-        } else if (e.type === EXIT) {
-            if (stack.pop()) {
-                skip = false;
-                continue;
-            } else if (!skip) {
-                yield e;
-            }
-        } else if (!skip) {
-            yield e;
-        }
+    const doc = new DOMParser({ onError }).parseFromString(text.replace(/^﻿/, ''), 'text/xml');
+    yield* walk(doc.documentElement, context);
+}
+
+// xmldom only (browsers ignore it): fail on malformed XML, as Perl's XML::Parser does; keep warnings quiet
+function onError(level, message) {
+    if (level !== 'warning') {
+        throw new Error(`XML ${level}: ${message}`);
     }
 }
 
+function* walk(node, context) {
+    const attrib = Object.fromEntries(Array.from(node.attributes, a => [a.name, a.value]));
+    if (attrib.Cmd !== undefined && context !== undefined && !evaluate(attrib.Cmd, context)) {
+        return;
+    }
+    yield { type: ENTER, tag: node.tagName, attrib };
+    for (const child of Array.from(node.childNodes)) {
+        if (child.nodeType === ELEMENT_NODE) {
+            yield* walk(child, context);
+        } else if (child.nodeType === TEXT_NODE || child.nodeType === CDATA_SECTION_NODE) {
+            yield { type: TEXT, text: child.data };
+        }
+    }
+    yield { type: EXIT, tag: node.tagName };
+}
+
 export function* parseSaints(text, source, context) {
-    const stack = [];
-    let skip = 0;
     for (const e of scanFilter(text, context)) {
-        if (e.type === ENTER) {
-            assert(e.tag === 'SAINT' || e.tag === 'DAY', e);
-            if (e.tag === 'SAINT') {
-                assert(e.attrib.CId !== undefined, e);
-                const tone = e.attrib.Tone === undefined ? null :
-                    (context === undefined ? e.attrib.Tone : evaluate(e.attrib.Tone, context));
-                yield {
-                    cid: e.attrib.CId,
-                    // sid: e.attrib.SId,
-                    src: source,
-                    menologion: e.attrib.Src || '',
-                    // tone: (tone + 7) % 8 + 1,
-                    type: tone,
-                };
-            }
+        if (e.type !== ENTER) continue;
+        assert(e.tag === 'SAINT' || e.tag === 'DAY', e);
+        if (e.tag === 'SAINT') {
+            assert(e.attrib.CId !== undefined, e);
+            const { Tone } = e.attrib;
+            yield {
+                cid: e.attrib.CId,
+                src: source,
+                menologion: e.attrib.Src || '',
+                type: Tone === undefined ? null : (context === undefined ? Tone : evaluate(Tone, context)),
+            };
         }
     }
 }
 
 export function* parseFastingRules(text, context) {
     for (const e of scanFilter(text, context)) {
-        if (e.type === ENTER) {
-            assert(e.tag === 'FASTING' || e.tag === 'PERIOD' || e.tag === 'RULE', e);
-            assert(e.attrib.Tone === undefined, e);
-            if (e.tag === 'RULE') {
-                yield e.attrib.Case;
-            }
+        if (e.type !== ENTER) continue;
+        assert(e.tag === 'FASTING' || e.tag === 'PERIOD' || e.tag === 'RULE', e);
+        assert(e.attrib.Tone === undefined, e);
+        if (e.tag === 'RULE') {
+            yield e.attrib.Case;
         }
     }
 }
 
 export function* parseCommands(text, context) {
     for (const e of scanFilter(text, context)) {
-        if (e.type === ENTER) {
-            assert(e.tag === 'COMMAND' || e.tag === 'DATA', e);
-            if (e.tag === 'COMMAND') {
-                yield {
-                    name: e.attrib.Name,
-                    value: e.attrib.Value,
-                    comment: e.attrib.Comment,
-                };
-            }
+        if (e.type !== ENTER) continue;
+        assert(e.tag === 'COMMAND' || e.tag === 'DATA', e);
+        if (e.tag === 'COMMAND') {
+            yield {
+                name: e.attrib.Name,
+                value: e.attrib.Value,
+                comment: e.attrib.Comment,
+            };
         }
     }
 }
 
-const _SERVICES = ['VESPERS', 'MATINS', 'LITURGY', 'SEXTE', 'PRIMES', 'TERCE', 'NONE'];
+// XML element name => service type ('PRIMES' becomes 'prime', to follow Perl)
+const SERVICES = new Map([
+    ['VESPERS', 'vespers'], ['MATINS', 'matins'], ['LITURGY', 'liturgy'],
+    ['SEXTE', 'sexte'], ['PRIMES', 'prime'], ['TERCE', 'terce'], ['NONE', 'none'],
+]);
+
 export function parseLife(text, context) {
     const services = [];
     const saint = {
@@ -100,35 +104,28 @@ export function parseLife(text, context) {
 
     let readingLife = false;
     let serviceType;
-    for (const [e, p] of withPeer(scanFilter(text, context))) {
+    for (const e of scanFilter(text, context)) {
         if (e.type === ENTER) {
-            if (e.tag === 'NAME') {
-                if (saint.name) {
-                    saint.name = { ...saint.name, ...e.attrib };
-                } else {
-                    saint.name = { ...e.attrib };
+            const { tag, attrib } = e;
+            if (tag === 'NAME') {
+                const { Cmd, ...name } = attrib;
+                saint.name = { ...saint.name, ...name };
+            } else if (tag === 'INFO') {
+                saint.info = { ...saint.info, ...attrib };
+            } else if (tag === 'REF') {
+                if (attrib.Type === undefined) {
+                    saint.ref = attrib.CId;
                 }
-                delete saint.name.Cmd;
-            } else if (e.tag === 'INFO') {
-                if (saint.info) {
-                    saint.info = { ...saint.info, ...e.attrib };
-                } else {
-                    saint.info = { ...e.attrib };
-                }
-            } else if (e.tag === 'REF') {
-                if (e.attrib.Type === undefined) {
-                    saint.ref = e.attrib.CId;
-                }
-            } else if (e.tag === 'SERVICE') {
-                saint.type = e.attrib.Type || null;  // aka rank
+            } else if (tag === 'SERVICE') {
+                saint.type = attrib.Type || null;  // aka rank
                 if (context !== undefined) context.dRank = +saint.type;
-            } else if (e.tag === 'SCRIPTURE') {
+            } else if (tag === 'SCRIPTURE') {
                 if (serviceType !== undefined) {
                     const reading = {
-                        effWeek: e.attrib.EffWeek || null,
-                        pericope: e.attrib.Pericope || null,
-                        reading: e.attrib.Reading,
-                        type: e.attrib.Type || null,
+                        effWeek: attrib.EffWeek || null,
+                        pericope: attrib.Pericope || null,
+                        reading: attrib.Reading,
+                        type: attrib.Type || null,
                     };
                     for (const s of services) {
                         if (s.type === serviceType) {
@@ -136,36 +133,30 @@ export function parseLife(text, context) {
                         }
                     }
                 }
-            } else if (e.tag === 'LIFE') {
-                saint.life = { ...e.attrib, Text: '' };
-                delete saint.life.Cmd;
+            } else if (tag === 'LIFE') {
+                const { Cmd, ...life } = attrib;
+                saint.life = { ...life, Text: '' };
                 readingLife = true;
-            } else if (_SERVICES.includes(e.tag)) {
-                serviceType = e.tag.toLowerCase();
-                if (serviceType === 'primes') {
-                    serviceType = 'prime';  // to follow Perl
-                }
-                services.push({
-                    type: serviceType,
-                    readings: [],
-                });
+            } else if (SERVICES.has(tag)) {
+                serviceType = SERVICES.get(tag);
+                services.push({ type: serviceType, readings: [] });
             }
         } else if (e.type === EXIT) {
-            if (p.tag === 'LIFE') {
+            if (e.tag === 'LIFE') {
                 readingLife = false;
-            } else if (_SERVICES.includes(p.tag)) {
+            } else if (SERVICES.has(e.tag)) {
                 serviceType = undefined;
             }
-        } else if (e.type === TEXT && readingLife) {
-            saint.life.Text = saint.life.Text + e.text.replace(/\r/g, "");
+        } else if (readingLife) {
+            saint.life.Text += e.text.replace(/\r/g, '');
         }
     }
 
-    services.forEach(s => {
+    for (const s of services) {
         if (s.readings.length === 0) {
             delete s.readings;
         }
-    });
+    }
 
     return [saint, services];
 }

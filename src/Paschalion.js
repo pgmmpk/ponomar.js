@@ -33,17 +33,15 @@ export function getLunarCycle(year) {
  */
 export function getConcurrent(year) {
     const krugSolntsu = (year + 20) % 28;
-    let vrutseleto = krugSolntsu + Math.floor(krugSolntsu / 4);
-    vrutseleto = (vrutseleto + 6) % 7 + 1;
-	return vrutseleto;
+    return (krugSolntsu + Math.floor(krugSolntsu / 4) + 6) % 7 + 1;  // вруцелѣто
 }
 
 /**
  * Given a year AD, returns the foundation (the "age of the moon" on March 1 of that year)
  */
 export function getFoundation(year) {
-	const osnovanie = (((year + 1) % 19) * 11) % 30;
-	return osnovanie === 0 ? 29 : osnovanie;
+    const osnovanie = (((year + 1) % 19) * 11) % 30;
+    return osnovanie === 0 ? 29 : osnovanie;
 }
 
 /**
@@ -60,16 +58,16 @@ export function getEpacta(year) {
  * Returns Julian date of the Pascha for the given year.
  */
 export function getPascha(year) {
-	// Use the Gaussian formulae to calculate the Alexandria Paschallion
-	const a = year % 4;
-	const b = year % 7;
-	const c = year % 19;
-	const d = (19 * c + 15) % 30;
-	const e = (2 * a + 4 * b - d + 34) % 7;
-	const month = Math.floor((d + e + 114) / 31);  // Month of pascha e.g. march=3
-	const day  = ((d + e + 114) % 31) + 1; // Day of pascha in the month
+    // Use the Gaussian formulae to calculate the Alexandria Paschallion
+    const a = year % 4;
+    const b = year % 7;
+    const c = year % 19;
+    const d = (19 * c + 15) % 30;
+    const e = (2 * a + 4 * b - d + 34) % 7;
+    const month = Math.floor((d + e + 114) / 31);  // Month of pascha e.g. march=3
+    const day  = ((d + e + 114) % 31) + 1; // Day of pascha in the month
 
-	return new JDate({day: day, month: month, year: year});
+    return new JDate({ year, month, day });
 }
 
 const letters  = ["А", "Б", "В", "Г", "Д", "Е", "Ж", "Ѕ", "З", "И", "І", "К", "Л", "М", "Н", "О", "П", "Р", "С", "Т", "Ꙋ", "Ф", "Х", "Ѿ", "Ц", "Ч", "Ш", "Щ", "Ъ", "Ы", "Ь", "Ѣ", "Ю", "Ѫ", "Ѧ"];
@@ -79,7 +77,7 @@ const letters  = ["А", "Б", "В", "Г", "Д", "Е", "Ж", "Ѕ", "З", "И", "�
  */
 export function getKeyOfBoundaries(year) {
     const pascha = getPascha(year);
-    const boundary = new JDate({year: year, month: 3, day: 22});
+    const boundary = new JDate({ year, month: 3, day: 22 });
 
     return letters[pascha.jday - boundary.jday];
 }

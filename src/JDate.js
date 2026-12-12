@@ -4,11 +4,11 @@ import { getSunriseSunset } from './Sunrise.js';
 const GREGORIAN_INCEPTION_AS_GREGORIAN_DATE = [1582, 10, 15];
 const GREGORIAN_INCEPTION_AS_JULIAN_DATE = [1582, 10, 5];
 
-function getJulianDay(ymd, options) {
-    options = Object.assign({
-        fromJulianDate: true
-    }, options);
+// [year, month, day] arrays compare as strings with < and >, so compare them as numbers
+const ymdKey = ([year, month, day]) => year * 10000 + month * 100 + day;
+const isBefore = (a, b) => ymdKey(a) < ymdKey(b);
 
+function getJulianDay(ymd, { fromJulianDate = true } = {}) {
     let [year, month, day] = ymd;
 
     if (month < 1 || month > 12) {
@@ -16,64 +16,43 @@ function getJulianDay(ymd, options) {
     }
 
     if (day < 1 || day > 31) {
-        throw new Error('bad day value: ' + month);
+        throw new Error('bad day value: ' + day);
     }
 
     // before Gregorian reform calendars are assumed to be identical
-    if (!options.fromJulianDate && ymd < GREGORIAN_INCEPTION_AS_GREGORIAN_DATE) {
-        if ( ymd > GREGORIAN_INCEPTION_AS_JULIAN_DATE) {
+    if (!fromJulianDate && isBefore(ymd, GREGORIAN_INCEPTION_AS_GREGORIAN_DATE)) {
+        if (isBefore(GREGORIAN_INCEPTION_AS_JULIAN_DATE, ymd)) {
             [year, month, day] = GREGORIAN_INCEPTION_AS_JULIAN_DATE;
         }
-        options.fromJulianDate = true;
+        fromJulianDate = true;
     }
 
     const a = Math.floor((14 - month) / 12);
     const y = year + 4800 - a;
     const m = month + 12 * a - 3;
 
-    let jday = day + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) - 32083;
+    const jday = day + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) - 32083;
 
-    if (!options.fromJulianDate) {
-        jday -= Math.floor(y / 100);
-        jday += Math.floor(y / 400);
-        jday += 38;
-    }
-
-    return jday;
+    return fromJulianDate ? jday : jday - Math.floor(y / 100) + Math.floor(y / 400) + 38;
 }
 
-function getYmd(jday, options) {
-    options = Object.assign({
-        julian: true
-    }, options);
+function getYmd(jday, { julian = true } = {}) {
+    const f = jday + 1401 + (julian ? 0 : Math.floor((Math.floor((4 * jday + 274277) / 146097) * 3) / 4) - 38);
 
-    let f = jday + 1401;
-    if (!options.julian) {
-        f += Math.floor((Math.floor((4 * jday + 274277) / 146097) * 3) / 4) - 38;
-    }
+    const e = f * 4 + 3;
+    const g = Math.floor((e % 1461) / 4);
+    const h = 5 * g + 2;
 
-    let e = f * 4 + 3;
-    let g = Math.floor((e % 1461) / 4);
-    let h = 5 * g + 2;
-
-    let day = Math.floor((h % 153) / 5) + 1;
-    let month = ( Math.floor(h / 153) + 2 ) % 12 + 1;
-    let year = Math.floor(e / 1461) - 4716 + Math.floor((14 - month) / 12);
+    const day = Math.floor((h % 153) / 5) + 1;
+    const month = ( Math.floor(h / 153) + 2 ) % 12 + 1;
+    const year = Math.floor(e / 1461) - 4716 + Math.floor((14 - month) / 12);
 
     return [year, month, day];
 }
 
-// function julianToGregorian(ymd) {
-//     if (ymd < GREGORIAN_INCEPTION_AS_JULIAN_DATE) {
-//         return ymd;
-//     }
-//     const jday = getJulianDay(ymd, {fromJulianDate: true});
-//     return getYmd(jday, {julian: false});
-// }
-
 function gregorianToJulian(ymd) {
-    if (ymd < GREGORIAN_INCEPTION_AS_GREGORIAN_DATE) {
-        if ( ymd > GREGORIAN_INCEPTION_AS_JULIAN_DATE) {
+    if (isBefore(ymd, GREGORIAN_INCEPTION_AS_GREGORIAN_DATE)) {
+        if (isBefore(GREGORIAN_INCEPTION_AS_JULIAN_DATE, ymd)) {
             return GREGORIAN_INCEPTION_AS_JULIAN_DATE;
         }
         return ymd;
@@ -102,20 +81,12 @@ export default class JDate {
 
     static fromJulianDay(jday) {
         const [year, month, day] = getYmd(jday);
-        return new this({
-            year: year,
-            month: month,
-            day: day,
-        });
+        return new this({ year, month, day });
     }
 
-    static fromGregorian({month, day, year}) {
+    static fromGregorian({ year, month, day }) {
         [year, month, day] = gregorianToJulian([year, month, day]);
-        return new this({
-            year: year,
-            month: month,
-            day: day,
-        });
+        return new this({ year, month, day });
     }
 
     get dayOfWeek() {
@@ -124,7 +95,7 @@ export default class JDate {
 
     get dayOfYear() {
         const jbar = this.jday + 32083;
-        const da   = (jbar + 1460) % 1461 + 1;
+        const da = (jbar + 1460) % 1461 + 1;
         if (da === 1461) {
             return 366; // Feb 29!
         }

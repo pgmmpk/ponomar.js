@@ -63,7 +63,7 @@ export function sunRiseSet(d, lon, lat, altit, upperLimb) {
         console.warn('Sun never sets!');
         t = 12.0; // sun always above altit
     } else {
-        t = acosd(cost) / 15.0;  //The diurnal arc, hours
+        t = acosd(cost) / 15.0;  // the diurnal arc, hours
     }
 
     // Store rise and set times - in hours UT
@@ -109,10 +109,8 @@ function sunpos(d) {
     const Solar_distance = Math.sqrt( x*x + y*y );
     const True_anomaly = atan2d( y, x );
 
-    let True_solar_longitude = True_anomaly + Mean_longitude_of_perihelion;
-    if (True_solar_longitude >= 360.0) {
-        True_solar_longitude -= 360.0; // Make it 0..360 degrees
-    }
+    const longitude = True_anomaly + Mean_longitude_of_perihelion;
+    const True_solar_longitude = longitude >= 360.0 ? longitude - 360.0 : longitude; // Make it 0..360 degrees
 
     return [Solar_distance, True_solar_longitude];
 }
@@ -124,15 +122,15 @@ function sunRAdec(d) {
     const [r, lon] = sunpos(d);
 
     // Compute ecliptic rectangular coordinates (z=0)
-    let x = r * cosd(lon);
-    let y = r * sind(lon);
+    const x = r * cosd(lon);
+    const yEcl = r * sind(lon);
 
     // Compute obliquity of ecliptic (inclination of Earth's axis)
     const obl_ecl = 23.4393 - 3.563E-7 * d;
 
     // Convert to equatorial rectangular coordinates - x is unchanged
-    let z = y * sind(obl_ecl);
-    y = y * cosd(obl_ecl);
+    const z = yEcl * sind(obl_ecl);
+    const y = yEcl * cosd(obl_ecl);
 
     // Convert to spherical coordinates
     const RA  = atan2d( y, x );
@@ -285,35 +283,21 @@ const OBSERVATIONS = {
     'astronomical': { altit: -18.0, upperLimb: false },
 };
 
-export function getSunriseSunset(jday, lon, lat, options) {
-    const { observation, tzoffset } = Object.assign({
-        observation: 'default',
-        tzoffset: 0.0,
-    }, options);
-
-    let alt;
-    let upperLimb;
-    if (typeof observation === 'string') {
-        if (OBSERVATIONS[observation] === undefined) {
-            throw new Error('Unrecognized observation type. Expect one of: ' +
-                '"default", "civil", "nautical", "amature", or "astronomical".\n' +
-                'Alternatively, you can pass an object with "altit" and "upperLimb" keys ' +
-                'to set custom observation parameters.'
-            );
-        }
-        ({ altit: alt, upperLimb } = OBSERVATIONS[observation]);
-    } else {
-        ({ altit: alt, upperLimb } = observation);
+export function getSunriseSunset(jday, lon, lat, { observation = 'default', tzoffset = 0.0 } = {}) {
+    if (typeof observation === 'string' && !Object.hasOwn(OBSERVATIONS, observation)) {
+        throw new Error('Unrecognized observation type. Expect one of: ' +
+            '"default", "civil", "nautical", "amature", or "astronomical".\n' +
+            'Alternatively, you can pass an object with "altit" and "upperLimb" keys ' +
+            'to set custom observation parameters.'
+        );
     }
+    const { altit: alt, upperLimb } = typeof observation === 'string' ? OBSERVATIONS[observation] : observation;
 
-	// NOTE: 2451545 IS THE JULIAN DAY OF DECEMBER 19, 1999 (ACCORDING TO THE JULIAN CALENDAR)
+    // NOTE: 2451545 IS THE JULIAN DAY OF DECEMBER 19, 1999 (ACCORDING TO THE JULIAN CALENDAR)
     const d = jday - 2451544 + 0.5 - lon / 360.0;
-    let [sunrise, sunset] = sunRiseSet(d, lon, lat, alt, upperLimb);
+    const [sunrise, sunset] = sunRiseSet(d, lon, lat, alt, upperLimb);
 
-    const sunriseStr = formatHourMinute(getHourMinute(sunrise + tzoffset));
-    const sunsetStr = formatHourMinute(getHourMinute(sunset + tzoffset));
-
-    return [sunriseStr, sunsetStr];
+    return [sunrise, sunset].map(t => formatHourMinute(getHourMinute(t + tzoffset)));
 }
 
 
@@ -329,8 +313,8 @@ function getHourMinute(t) {
     return  { hour, minute };
 }
 
-function formatHourMinute({hour, minute}) {
-    const dec2 = x => x < 10 ? '0' + x.toString() : x.toString();
+function formatHourMinute({ hour, minute }) {
+    const dec2 = x => String(x).padStart(2, '0');
 
-    return dec2(hour) + ':' + dec2(minute);
+    return `${dec2(hour)}:${dec2(minute)}`;
 }

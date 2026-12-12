@@ -3,124 +3,86 @@ import evaluate from './evaluate.js';
 import assert from './assert.js';
 import { parseCommands, parseFastingRules, parseSaints, parseLife } from './parsing.js';
 
+/**
+ * Variables that the expressions in the data files ("Cmd", "Tone", "Value") refer to.
+ * Days are counted from the Paschas around `year` (the date's own year unless given).
+ */
+function dayContext(date, dRank, year = date.year) {
+    return {
+        dRank,
+        dow: date.dayOfWeek,
+        doy: date.dayOfYear,
+        nday: date.daysSince(paschalion(year).pascha),
+        ndayP: date.daysSince(paschalion(year - 1).pascha),
+        ndayF: date.daysSince(paschalion(year + 1).pascha),
+        Year: year,
+        GS: 1,
+    };
+}
+
+// a rank that is not a number counts as 0, as in Perl (el/xml/lives/08160600.xml has Type="Ἅγιος Ἀπόστολος")
+const maxRank = saints => saints.reduce((max, s) => s.type === null ? max : Math.max(max, Number(s.type) || 0), -1);
+
 export default class Ponomar {
     constructor(db, date) {
         this.db = db;
         this.date = date;
 
-        const year = this.date.year;
-        const thisPascha = paschalion(year).pascha;
-        const nextPascha = paschalion(year + 1).pascha;
-        const lastPascha = paschalion(year - 1).pascha;
-        const nday = this.date.daysSince(thisPascha);
-        const ndayP = this.date.daysSince(lastPascha);
+        const ctx = dayContext(date);
+        const { nday, ndayP } = ctx;
 
-        const ctx = {
-            dow: this.date.dayOfWeek,
-            doy: this.date.dayOfYear,
-            nday,
-            ndayP,
-            ndayF: this.date.daysSince(nextPascha),
-            Year: this.date.year,
-            GS: 1,
-        };
+        // the Triodion covers the 70 days before Pascha; the Pentecostarion (counted from the last Pascha) the rest
+        const text = (nday >= -70 && nday < 0) ? db.triodion(-nday)
+            : db.pentecostarion((nday < -70 ? ndayP : nday) + 1);
 
-        let text;
-        if (nday >= -70 && nday < 0) {
-            text = this.db.triodion(-nday);
-        } else if (nday < -70) {
-            text = this.db.pentecostarion(ndayP + 1);
-        } else {
-            text = this.db.pentecostarion(nday + 1);
-        }
-
-        this.saints = [];
         // pentecostarion
-        this.saints.push(...parseSaints(text, 'pentecostarion', ctx));
+        this.saints = [...parseSaints(text, 'pentecostarion', ctx)];
         assert(this.saints.length > 0);
 
-        this.tone = this.saints.reduce((total,x)=>x.type !== null ? +x.type : total, 0);
-        if (this.tone === 0) {
-            this.tone = 8;
-        }
+        this.tone = this.saints.reduce((tone, s) => s.type !== null ? +s.type : tone, 0) || 8;
 
         // menaion
-        text = this.db.menaion(this.date.month, this.date.day);
-        this.saints.push(...parseSaints(text, 'menaion', ctx));
+        this.saints.push(...parseSaints(db.menaion(date.month, date.day), 'menaion', ctx));
 
         // read lives into saint object
         for (const saint of this.saints) {
-            saint.info = null;
-            saint.life = null;
-            saint.name = null;
-            saint.ref  = null;
+            Object.assign(saint, { info: null, life: null, name: null, ref: null });
 
-            for (const text of this.db.lives(saint.cid)) {
-                const [s, svc] = parseLife(text, {...ctx, dRank: +saint.type});
-                for (const key of Object.keys(s)) {
+            for (const text of db.lives(saint.cid)) {
+                const [s, svc] = parseLife(text, { ...ctx, dRank: +saint.type });
+                for (const [key, value] of Object.entries(s)) {
                     if (key === 'name' || key === 'info') {
-                        if (s[key] !== null) {
-                            if (saint[key]) {
-                                saint[key] = { ...saint[key], ...s[key] };
-                            } else {
-                                saint[key] = s[key];
-                            }
+                        if (value !== null) {
+                            saint[key] = { ...saint[key], ...value };
                         }
                     } else {
-                        saint[key] = s[key];
-                    }
-                    if (s[key] !== null) {
-                        if ((key === 'name' || key === 'info') && saint[key]) {
-                            saint[key] = {...saint[key], ...s[key]};
-                        } else {
-                            saint[key] = s[key];
-                        }
+                        saint[key] = value;
                     }
                 }
                 if (svc.length > 0) {
-                    if (saint.services === undefined) {
-                        saint.services = svc;
-                    } else {
-                        saint.services.push(...svc);
-                    }
+                    saint.services = [...(saint.services ?? []), ...svc];
                 }
             }
         }
 
-        this.dayRank = this.saints.reduce((tot, x) => {
-            if (x.type === null) return tot;
-            return Math.max(tot, +x.type);
-        }, -1);
+        this.dayRank = maxRank(this.saints);
         ctx.dRank = this.dayRank;
 
-        text = this.db.fasting();
-        for (const code of parseFastingRules(text, ctx)) {
+        for (const code of parseFastingRules(db.fasting(), ctx)) {
             this.fastingCode = code;  // last one wins...
         }
 
-        const haveLiturgy = this.saints.reduce((total, saint) => {
-            if (total) return true;
-            if (saint.services !== undefined) {
-                for (const service of saint.services) {
-                    if (service.type === 'liturgy') return true;
-                }
-            }
-            return false;
-        }, false);
+        const haveLiturgy = this.saints.some(s => s.services?.some(svc => svc.type === 'liturgy'));
 
-        // load commands
-        this.commands = [];
-        if (haveLiturgy) {
-            text = this.db.divineLiturgy();
-            this.commands.push(...parseCommands(text, ctx));
-        }
+        this.commands = haveLiturgy ? [...parseCommands(db.divineLiturgy(), ctx)] : [];
     }
 
     execCommand(rank) {
         for (const saint of this.saints) {
+            const cid = +saint.cid;
             if (saint.src === 'pentecostarion' && (
-                (+saint.cid >= 9000 && +saint.cid <= 9315) ||
-                (+saint.cid >= 9849 && +saint.cid <= 9900)
+                (cid >= 9000 && cid <= 9315) ||
+                (cid >= 9849 && cid <= 9900)
             )) {
                 for (const service of saint.services) {
                     this._execCommand(service, rank);
@@ -129,122 +91,62 @@ export default class Ponomar {
         }
     }
 
+    /** Rank of the day from the Menaion alone. */
     get dRank() {
-        return this.saints.reduce( (total, saint) => {
-            if (saint.src !== 'menaion') return total;
-            if (saint.type === null) return total;
-            if (+saint.type > total) return +saint.type;
-            return total;
-        }, -1);
+        return maxRank(this.saints.filter(s => s.src === 'menaion'));
     }
 
     _any(name, ctx) {
-        for (const cmd of this.commands) {
-            if (cmd.name === name && evaluate(cmd.value, ctx)) {
-                return true;
-            }
-        }
-        return false;
+        return this.commands.some(cmd => cmd.name === name && evaluate(cmd.value, ctx));
     }
 
-    async _execCommand(service, rank) {
+    _execCommand(service, rank) {
         if (service.type !== 'liturgy') {
             return;
         }
 
-        const thisPascha = paschalion(this.date.year).pascha;
-        const nextPascha = paschalion(this.date.year + 1).pascha;
-        const lastPascha = paschalion(this.date.year - 1).pascha;
-        const todayCtx = {
-            dRank: rank,
-            dow: this.date.dayOfWeek,
-            doy: this.date.dayOfYear,
-            nday: this.date.daysSince(thisPascha),
-            ndayP: this.date.daysSince(lastPascha),
-            ndayF: this.date.daysSince(nextPascha),
-        };
+        const { Year, GS, ...todayCtx } = dayContext(this.date, rank);
 
         // step 0. first check if transfer is implemented
         // transfer is not implemented during the Pentecostarion / Lenten Triodion periods
         // (this information is coded in DivineLiturgy.xml)
         // or the user may override transfer by calling addCommands('Transfer', 0)
-        for (const cmd of this.commands) {
-            if (cmd.name === 'Transfer' && !evaluate(cmd.value, todayCtx)) {
-                return;
-            }
+        if (this.commands.some(cmd => cmd.name === 'Transfer' && !evaluate(cmd.value, todayCtx))) {
+            return;
         }
 
         // step 1. Check if readings today are suppressed or transferred
-        for (const cmd of this.commands) {
-            if (evaluate(cmd.value, todayCtx) &&
-                    (cmd.name === 'Suppress' || cmd.name === 'Class3Transfers')) {
-                // TODO: we have to figure out if today has Menaion readings.
-                // if (grep { $_ -> hasReadings() } map { $_ -> getServices('liturgy') } $self -> { parent } -> { ponomar } -> getSaints('menaion')) {
-                delete service.readings;
-                return;
-            }
+        if (this.commands.some(cmd => evaluate(cmd.value, todayCtx) &&
+                (cmd.name === 'Suppress' || cmd.name === 'Class3Transfers'))) {
+            // TODO: we have to figure out if today has Menaion readings.
+            // if (grep { $_ -> hasReadings() } map { $_ -> getServices('liturgy') } $self -> { parent } -> { ponomar } -> getSaints('menaion')) {
+            delete service.readings;
+            return;
         }
 
-        const needTomorrow = this._any('TransferRulesB', todayCtx);
-        if (needTomorrow) {
-            const tomorrow = this.date.add(1);
-            const tomorrowPonomar = new Ponomar(this.db, tomorrow);
-            const tomorrowCtx = {
-                dRank: tomorrowPonomar.dRank,
-                dow: tomorrow.dayOfWeek,
-                doy: tomorrow.dayOfYear,
-                nday: tomorrow.daysSince(thisPascha),
-                ndayP: tomorrow.daysSince(lastPascha),
-                ndayF: tomorrow.daysSince(nextPascha),
-                GS: 1,
-            };
-
-            const haveTomorrow = this._any('Class3Transfers', tomorrowCtx);
-            if (haveTomorrow) {
-                for (const s of tomorrowPonomar.saints) {
-                    if (s.src === 'pentecostarion' && s.services !== undefined) {
-                        for (const svc of s.services) {
-                            if (svc.type === 'liturgy' && svc.readings) {
-                                if (service.readings === undefined) {
-                                    service.readings = svc.readings;
-                                } else {
-                                    service.readings.push(...svc.readings);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        // step 2. take readings transferred from tomorrow, then from yesterday
+        if (this._any('TransferRulesB', todayCtx)) {
+            this._takeTransferredReadings(service, 1);
         }
+        if (this._any('TransferRulesF', todayCtx)) {
+            this._takeTransferredReadings(service, -1);
+        }
+    }
 
-        const needYesterday = this._any('TransferRulesF', todayCtx);
-        if (needYesterday) {
-            const yesterday = this.date.add(-1);
-            const yesterdayPonomar = new Ponomar(this.db, yesterday);
-            const yesterdayCtx = {
-                dRank: yesterdayPonomar.dRank,
-                dow: yesterday.dayOfWeek,
-                doy: yesterday.dayOfYear,
-                nday: yesterday.daysSince(thisPascha),
-                ndayP: yesterday.daysSince(lastPascha),
-                ndayF: yesterday.daysSince(nextPascha),
-                GS: 1,
-            };
+    _takeTransferredReadings(service, offset) {
+        const date = this.date.add(offset);
+        const other = new Ponomar(this.db, date);
+        // counted from today's Paschas even when the neighbour day is in another year (as Perl does)
+        const { Year, ...ctx } = dayContext(date, other.dRank, this.date.year);
 
-            const haveYesterday = this._any('Class3Transfers', yesterdayCtx);
-            if (haveYesterday) {
-                for (const s of yesterdayPonomar.saints) {
-                    if (s.src === 'pentecostarion' && s.services !== undefined) {
-                        for (const svc of s.services) {
-                            if (svc.type === 'liturgy' && svc.readings) {
-                                if (service.readings === undefined) {
-                                    service.readings = svc.readings;
-                                } else {
-                                    service.readings.push(...svc.readings);
-                                }
-                            }
-                        }
-                    }
+        if (!this._any('Class3Transfers', ctx)) {
+            return;
+        }
+        for (const s of other.saints) {
+            if (s.src !== 'pentecostarion' || s.services === undefined) continue;
+            for (const svc of s.services) {
+                if (svc.type === 'liturgy' && svc.readings) {
+                    service.readings = [...(service.readings ?? []), ...svc.readings];
                 }
             }
         }
