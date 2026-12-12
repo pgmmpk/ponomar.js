@@ -23,6 +23,36 @@ function dayContext(date, dRank, year = date.year) {
 // a rank that is not a number counts as 0, as in Perl (el/xml/lives/08160600.xml has Type="Ἅγιος Ἀπόστολος")
 const maxRank = saints => saints.reduce((max, s) => s.type === null ? max : Math.max(max, Number(s.type) || 0), -1);
 
+/** Merges the saint's lives files (every level of the language path, general to specific) into `saint`. */
+function readLives(db, saint, ctx) {
+    Object.assign(saint, { info: null, life: null, name: null, ref: null });
+
+    for (const text of db.lives(saint.cid)) {
+        const [s, svc] = parseLife(text, { ...ctx, dRank: +saint.type });
+        for (const [key, value] of Object.entries(s)) {
+            if (key === 'name' || key === 'info') {
+                if (value !== null) {
+                    saint[key] = { ...saint[key], ...value };
+                }
+            } else {
+                saint[key] = value;
+            }
+        }
+        if (svc.length > 0) {
+            saint.services = [...(saint.services ?? []), ...svc];
+        }
+    }
+    return saint;
+}
+
+/**
+ * One saint (commemoration `cid`) as of `date`: name, life, info and services, read the same way
+ * as for the saints of a day. The date matters because some names depend on it ("Cmd").
+ */
+export function readSaint(db, date, cid) {
+    return readLives(db, { cid: String(cid), type: null }, dayContext(date));
+}
+
 export default class Ponomar {
     constructor(db, date) {
         this.db = db;
@@ -46,23 +76,7 @@ export default class Ponomar {
 
         // read lives into saint object
         for (const saint of this.saints) {
-            Object.assign(saint, { info: null, life: null, name: null, ref: null });
-
-            for (const text of db.lives(saint.cid)) {
-                const [s, svc] = parseLife(text, { ...ctx, dRank: +saint.type });
-                for (const [key, value] of Object.entries(s)) {
-                    if (key === 'name' || key === 'info') {
-                        if (value !== null) {
-                            saint[key] = { ...saint[key], ...value };
-                        }
-                    } else {
-                        saint[key] = value;
-                    }
-                }
-                if (svc.length > 0) {
-                    saint.services = [...(saint.services ?? []), ...svc];
-                }
-            }
+            readLives(db, saint, ctx);
         }
 
         this.dayRank = maxRank(this.saints);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import Ponomar from './Ponomar.js';
+import Ponomar, { readSaint } from './Ponomar.js';
 import JDate from './JDate.js';
 import { DatabaseFs } from './DatabaseFs.js';
 
@@ -124,4 +124,14 @@ test('fasting', () => {
     fast_0000010: "Fast: We consume wine but not oil"
     */
     assert.equal(fastingCode, '0000111');
+});
+test('readSaint', () => {
+    const date = new JDate({ year: 2026, month: 12, day: 6 });
+    const nicholas = readSaint(db.lang('en'), date, 1635);
+    assert.equal(nicholas.name.Short, 'Saint Nicholas');
+    assert.equal(nicholas.type, '5');
+    assert.match(nicholas.life.Text, /Patara/);
+    // the same saint as part of the day
+    const fromDay = new Ponomar(db.lang('en'), date).saints.find(s => s.cid === '1635');
+    assert.deepEqual(nicholas.name, fromDay.name);
 });
