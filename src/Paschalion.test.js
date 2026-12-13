@@ -11,6 +11,13 @@ import {
     getEpacta,
     getPascha,
     getKeyOfBoundaries,
+    getJulianEpacta,
+    getCopticMonth,
+    getGregorianEaster,
+    getPassover,
+    getDeltaT,
+    getAstronomicalEaster,
+    moment,
     default as paschalion,
 } from './Paschalion.js';
 
@@ -87,4 +94,46 @@ test('paschalion', () => {
 
         assert.deepEqual(paschalion(x.year).pascha, x.pascha);
     }
+});
+const greg = d => { const { year, month, day } = d.toGregorian(); return `${year}-${month}-${day}`; };
+const hm = jd => { const m = Math.floor(moment.hours(jd) * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+
+test('getJulianEpacta, getCopticMonth', () => {
+    // as in the Typikon-style paschalion of the old site, 2025 and 2026
+    assert.equal(greg(getJulianEpacta(2025)), '2025-4-17'); // April 4 (Julian)
+    assert.equal(getJulianEpacta(2025).month, 4);
+    assert.equal(getJulianEpacta(2025).day, 4);
+    assert.equal(getCopticMonth(getEpacta(2025)), 'Ⲫⲁⲣⲙⲟⲩⲑⲓ');
+    assert.equal(getJulianEpacta(2026).day, 24);
+    assert.equal(getCopticMonth(getEpacta(2026)), 'Ⲡⲁⲣⲉⲙϩⲁⲧ');
+});
+
+test('getGregorianEaster', () => {
+    assert.equal(greg(getGregorianEaster(2025)), '2025-4-20');
+    assert.equal(greg(getGregorianEaster(2026)), '2026-4-5');
+    assert.equal(greg(getGregorianEaster(2285)), '2285-3-22'); // earliest possible
+});
+
+test('getPassover', () => {
+    // 15 Nisan; Perl's getPassover truncates negative values (int) where Meeus floors, and was
+    // 1 or 2 days late in 264 of the years 1583..3000, 2026 among them (April 4)
+    assert.equal(greg(getPassover(2025)), '2025-4-13');
+    assert.equal(greg(getPassover(2026)), '2026-4-2');
+    assert.equal(greg(getPassover(2027)), '2027-4-22');
+});
+
+test('getDeltaT', () => {
+    // March 2025: the 2005-2050 polynomial (an extrapolation) gives 74.6 s; the measured value is about 69 s
+    assert.ok(Math.abs(getDeltaT(2460755.5) - 74.6) < 0.1);
+    // after 2150: -20 + 32 u^2 (Perl had a precedence error here and gave about -19 s)
+    assert.ok(getDeltaT(2507400.5) > 300); // year 2152
+});
+
+test('getAstronomicalEaster', () => {
+    // the comparison table of the old site, Jerusalem time
+    const e = getAstronomicalEaster(2025);
+    assert.equal(greg(e.easter), '2025-4-20');
+    assert.equal(greg(moment.day(e.equinox)) + ' ' + hm(e.equinox), '2025-3-20 11:22');
+    assert.equal(greg(moment.day(e.fullMoon)) + ' ' + hm(e.fullMoon), '2025-4-13 2:43');
+    assert.equal(greg(getAstronomicalEaster(2027).easter), '2027-3-28');
 });
