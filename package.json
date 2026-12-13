@@ -36,6 +36,6 @@
   },
   "homepage": "https://github.com/pgmmpk/ponomar.js#readme",
   "dependencies": {
-    "@xmldom/xmldom": "^0.9.8"
+    "@xmldom/xmldom": "^0.9.12"
   }
 }
