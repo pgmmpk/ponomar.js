@@ -1,27 +1,30 @@
 import { Database } from './Database.js';
 
+/** Serves files from a JSON object that maps file paths to their text. */
 export class EngineHttp {
-    constructor(db) {
-        this.db = db;
+    constructor(files) {
+        this.files = files;
     }
 
     static async load(url) {
-        const request = await fetch(url);
-        const db = await requiest.json();
-
-        return new EngineHttp(db);
+        const response = await fetch(url);
+        if (!response.ok) {
+            throw new Error(`failed to load ${url}: ${response.status}`);
+        }
+        return new EngineHttp(await response.json());
     }
 
     has(name) {
-        return this.db[name] !== undeifined;
+        return Object.hasOwn(this.files, name);
     }
+
     get(name) {
-        return this.db[name];
+        return this.files[name];
     }
 }
 
 export class DatabaseHttp extends Database {
-    constructor(url, lang) {
-        super(lang, new EngineHttp(url));
+    static async load(url) {
+        return new DatabaseHttp(await EngineHttp.load(url));
     }
 }

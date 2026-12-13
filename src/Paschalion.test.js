@@ -1,4 +1,5 @@
-import test from 'ava';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
 import fs from 'fs';
 import JDate from './JDate.js';
 import {
@@ -26,7 +27,7 @@ function readTsv(fname) {
 
         return new JDate({year: +year, month: month+1, day: +dayStr});
     }
-    // 1941	7449	9	1	1	1	14	7	April 7	П
+    // 1941    7449    9    1    1    1    14    7    April 7    П
     // skip the header
     return lines.filter(l=>l.trim().length >= 10).map(line=>line.split('\t')).map(data=>({
         year:       +data[0],
@@ -42,29 +43,29 @@ function readTsv(fname) {
     }));
 }
 
-test('getIndiction', t => t.is(getIndiction(1948), 1));
-test('getSolarCycle', t => t.is(getSolarCycle(1948), 8));
-test('getLunarCycle', t => t.is(getLunarCycle(1948), 8));
-test('getConcurrent', t => t.is(getConcurrent(1948), 3));
-test('getFoundation', t => t.is(getFoundation(1948), 1));
-test('getEpacta', t => t.is(getEpacta(1948), 20));
+test('getIndiction', () => assert.equal(getIndiction(1948), 1));
+test('getSolarCycle', () => assert.equal(getSolarCycle(1948), 8));
+test('getLunarCycle', () => assert.equal(getLunarCycle(1948), 8));
+test('getConcurrent', () => assert.equal(getConcurrent(1948), 3));
+test('getFoundation', () => assert.equal(getFoundation(1948), 1));
+test('getEpacta', () => assert.equal(getEpacta(1948), 20));
 
-test('paschalion', t => {
-    for (const x of readTsv('./src/paschalion_baseline.tsv')) {
+test('paschalion', () => {
+    for (const x of readTsv(new URL('paschalion_baseline.tsv', import.meta.url))) {
         const mess = '' + x.year;
 
-	    // PERFORM SOME SANITY CHECKS. THESE ENSURE THAT OUR COMPUTUS IS CORRECT
-        t.true(x.epacta + x.foundation === 21 || x.epacta + x.foundation === 51);
+        // PERFORM SOME SANITY CHECKS. THESE ENSURE THAT OUR COMPUTUS IS CORRECT
+        assert.ok(x.epacta + x.foundation === 21 || x.epacta + x.foundation === 51);
 
-        t.is(getIndiction(x.year), x.indiction, mess);
-        t.is(getSolarCycle(x.year), x.solarCycle, mess);
-        t.is(getLunarCycle(x.year), x.lunarCycle, mess);
-        t.is(getConcurrent(x.year), x.concurrent, mess);
-        t.is(getFoundation(x.year), x.foundation, mess);
-        t.is(getEpacta(x.year), x.epacta, mess);
-        t.deepEqual(getPascha(x.year), x.pascha);
-        t.is(getPascha(x.year).dayOfWeek, 0); // sanity
-        t.is(getKeyOfBoundaries(x.year), x.vkey);
+        assert.equal(getIndiction(x.year), x.indiction, mess);
+        assert.equal(getSolarCycle(x.year), x.solarCycle, mess);
+        assert.equal(getLunarCycle(x.year), x.lunarCycle, mess);
+        assert.equal(getConcurrent(x.year), x.concurrent, mess);
+        assert.equal(getFoundation(x.year), x.foundation, mess);
+        assert.equal(getEpacta(x.year), x.epacta, mess);
+        assert.deepEqual(getPascha(x.year), x.pascha);
+        assert.equal(getPascha(x.year).dayOfWeek, 0); // sanity
+        assert.equal(getKeyOfBoundaries(x.year), x.vkey);
 
         // THE CODE BELOW COMPUTES PASCHA FROM THE CONCURRENT AND FOUNDATION
         // SEE HERE FOR EXPLANATION: http://www.magister.msk.ru/library/bible/comment/nkss/nkss22.htm
@@ -82,8 +83,8 @@ test('paschalion', t => {
             computedPascha = computedPascha.add(7);
         }
 
-        t.deepEqual(computedPascha, x.pascha);
+        assert.deepEqual(computedPascha, x.pascha);
 
-        t.deepEqual(paschalion(x.year).pascha, x.pascha);
+        assert.deepEqual(paschalion(x.year).pascha, x.pascha);
     }
 });

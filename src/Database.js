@@ -10,7 +10,6 @@ export class Engine {
 
 export class Database {
     constructor(engine) {
-        this._lang;
         this.engine = engine;
     }
 
@@ -74,10 +73,8 @@ export class Database {
         return this._read(`xml/${dec2(month)}/${dec2(day)}.xml`);
     }
 
-    * lives(cid) {
-        for (const text of this._readTopDown(`xml/lives/${dec2(cid)}.xml`)) {
-            yield text;
-        }
+    lives(cid) {
+        return this._readTopDown(`xml/lives/${dec2(cid)}.xml`);
     }
 
     fasting() {
@@ -89,4 +86,4 @@ export class Database {
     }
 }
 
-const dec2 = x => x < 10 ? '0' + x : '' + x;
+const dec2 = x => String(x).padStart(2, '0');

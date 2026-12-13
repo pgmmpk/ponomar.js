@@ -1,4 +1,5 @@
-import test from 'ava';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
 import JDate from './JDate.js';
 
 /*
@@ -101,9 +102,7 @@ const testData = [
     },
 ];
 
-test('stress', t => {
-
-    t.plan(testData.length);
+test('stress', () => {
 
     testData.forEach(x => {
         const [year, month, day] = x.date.split('/').map(x=>+x);
@@ -112,7 +111,7 @@ test('stress', t => {
         const [sunrise, sunset] = date.getSunriseSunset(x.lon, x.lat, {
             tzoffset: x.tzoffset, observation: x.observation
         });
-        t.is(sunrise + ' ' + sunset, x.expect, JSON.stringify(x, 2));
+        assert.equal(sunrise + ' ' + sunset, x.expect, JSON.stringify(x, 2));
     });
 });
 

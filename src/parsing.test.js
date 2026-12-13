@@ -1,23 +1,28 @@
-import test from 'ava';
-import { scanFilter, parseSaints, parseFastingRules, parseCommands, parseLife } from './parsing.js';
-import { toString, unscan } from '@innodatalabs/lxmlx-js';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ENTER, scanFilter, parseSaints, parseFastingRules, parseCommands, parseLife } from './parsing.js';
 
-test('scanFilter', t => {
+test('scanFilter', () => {
     const xmltext = `<TOP>
 <ONE Cmd="x &gt; y"/>
 <TWO Cmd="x &lt; y"/>
 <THREE Cmd="x === y"/>
 </TOP>`;
-    const result = unscan(scanFilter(xmltext, {x: 1, y: 2}));
-    const xmltextFiltered = toString(result);
-    t.is(xmltextFiltered, `<TOP>
 
-<TWO Cmd="x &lt; y"/>
-
-</TOP>`);
+    const entered = [...scanFilter(xmltext, {x: 1, y: 2})].filter(e => e.type === ENTER);
+    assert.deepEqual(entered.map(e => e.tag), ['TOP', 'TWO']);
+    assert.deepEqual(entered[1].attrib, { Cmd: 'x < y' });
 });
 
-test('parseSaints', t => {
+test('scanFilter skips content of filtered elements and normalizes attribute whitespace', () => {
+    const xmltext = `<TOP><A Cmd="false"><B/>text</A><C X="one\r\ntwo"/></TOP>`;
+
+    const events = [...scanFilter(xmltext, {})];
+    assert.deepEqual(events.map(e => e.tag ?? e.text), ['TOP', 'C', 'C', 'TOP']);
+    assert.equal(events[1].attrib.X, 'one two');  // as Perl's XML::Parser
+});
+
+test('parseSaints', () => {
     const xmltext = `<DAY>
 <SAINT CId="33" Cmd="x == 0" />
 <SAINT CId="22" Cmd="x != 0" />
@@ -28,7 +33,7 @@ test('parseSaints', t => {
         'book',
         { x: 0 }
     )];
-    t.deepEqual(saints0, [{
+    assert.deepEqual(saints0, [{
         cid: "33",
         menologion: '',
         src: 'book',
@@ -40,7 +45,7 @@ test('parseSaints', t => {
         'book',
         {x: 1}
     )];
-    t.deepEqual(saints1, [{
+    assert.deepEqual(saints1, [{
         cid: "22",
         menologion: '',
         src: 'book',
@@ -48,7 +53,7 @@ test('parseSaints', t => {
     }]);
 });
 
-test('parseFastingRuls', t => {
+test('parseFastingRuls', () => {
     const xmltext = `<FASTING>
 <PERIOD Cmd="x == 0">
     <RULE Case="111"/>
@@ -62,16 +67,16 @@ test('parseFastingRuls', t => {
         xmltext,
         { x: 0 }
     )];
-    t.deepEqual(rules0, ['111']);
+    assert.deepEqual(rules0, ['111']);
 
     const rules1 = [...parseFastingRules(
         xmltext,
         { x: 1 }
     )];
-    t.deepEqual(rules1, ['101']);
+    assert.deepEqual(rules1, ['101']);
 });
 
-test('parseCommands', t => {
+test('parseCommands', () => {
     const xmltext = `<DATA>
 <COMMAND Name="A" Value="3" Comment="comment1" Cmd="x == 0" />
 <COMMAND Name="B" Value="4" Comment="comment2" Cmd="x != 0" />
@@ -81,7 +86,7 @@ test('parseCommands', t => {
         xmltext,
         { x: 0 }
     )];
-    t.deepEqual(cmd0, [{
+    assert.deepEqual(cmd0, [{
         name: 'A',
         comment: 'comment1',
         value: "3",
@@ -91,14 +96,14 @@ test('parseCommands', t => {
         xmltext,
         { x: 1 }
     )];
-    t.deepEqual(cmd1, [{
+    assert.deepEqual(cmd1, [{
         name: 'B',
         comment: 'comment2',
         value: "4",
     }]);
 });
 
-test('parseLife', t => {
+test('parseLife', () => {
     const xmltext = `<SAINT>
 <NAME Nominative="Mike" Short="K" />
 <INFO X="Y" />
@@ -114,7 +119,7 @@ test('parseLife', t => {
         xmltext,
         { x: 0 }
     );
-    t.deepEqual(saint, {
+    assert.deepEqual(saint, {
         name: {
             Nominative: 'Mike', Short: 'K',
         },
@@ -127,7 +132,7 @@ test('parseLife', t => {
         ref: null,
         type: '3',
     });
-    t.deepEqual(services, [{
+    assert.deepEqual(services, [{
         type: 'matins',
         readings: [
             { effWeek: '23', pericope: '5', reading: 'Mathew 1:4', type: 'unknown'}

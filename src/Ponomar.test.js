@@ -1,20 +1,21 @@
-import test from 'ava';
-import Ponomar from './Ponomar';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import Ponomar, { readSaint } from './Ponomar.js';
 import JDate from './JDate.js';
 import { DatabaseFs } from './DatabaseFs.js';
 
 
-const PONOMAR_DB = process.env.PONOMAR_DB || 'ponomar/Ponomar/languages';
+const PONOMAR_DB = process.env.PONOMAR_DB ?? new URL('../ponomar/Ponomar/languages', import.meta.url).pathname;
 const db = new DatabaseFs(PONOMAR_DB);
 
 
-test('smoke', t => {
+test('smoke', () => {
     const date = new JDate({year: 2019, month: 11, day: 8});
     const p = new Ponomar(db.lang('en'), date);
 
-    t.is(p.tone, 5);
-    t.is(p.dRank, 4);
-    t.deepEqual(p.saints, [
+    assert.equal(p.tone, 5);
+    assert.equal(p.dRank, 4);
+    assert.deepEqual(p.saints, [
         {
             cid: '9208', info: null, menologion: '', ref: null, src: 'pentecostarion', type: '0',
             life: null,
@@ -106,21 +107,31 @@ test('smoke', t => {
 });
 
 
-test('fasting', t => {
+test('fasting', () => {
     const date = new JDate({year: 2019, month: 1, day: 31});
     const p = new Ponomar(db.lang('en'), date);
     const fastingCode = p.fastingCode;
 
     /*
-	fast_0000000: "Complete fast (no food)"
-	fast_0000001: "Xerophagy"
-	fast_0000011: "Food without oil"
-	fast_0000111: "Fast: Wine and oil allowed"
-	fast_0001111: "Fast: Wine, oil, and caviar allowed"
-	fast_0011111: "Fast: Fish, wine, and oil allowed"
-	fast_0111111: "Fast: No meat products"
-	fast_1111111: "No fast"
-	fast_0000010: "Fast: We consume wine but not oil"
+    fast_0000000: "Complete fast (no food)"
+    fast_0000001: "Xerophagy"
+    fast_0000011: "Food without oil"
+    fast_0000111: "Fast: Wine and oil allowed"
+    fast_0001111: "Fast: Wine, oil, and caviar allowed"
+    fast_0011111: "Fast: Fish, wine, and oil allowed"
+    fast_0111111: "Fast: No meat products"
+    fast_1111111: "No fast"
+    fast_0000010: "Fast: We consume wine but not oil"
     */
-    t.is(fastingCode, '0000111');
+    assert.equal(fastingCode, '0000111');
+});
+test('readSaint', () => {
+    const date = new JDate({ year: 2026, month: 12, day: 6 });
+    const nicholas = readSaint(db.lang('en'), date, 1635);
+    assert.equal(nicholas.name.Short, 'Saint Nicholas');
+    assert.equal(nicholas.type, '5');
+    assert.match(nicholas.life.Text, /Patara/);
+    // the same saint as part of the day
+    const fromDay = new Ponomar(db.lang('en'), date).saints.find(s => s.cid === '1635');
+    assert.deepEqual(nicholas.name, fromDay.name);
 });

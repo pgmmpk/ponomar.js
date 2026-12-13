@@ -21,7 +21,7 @@ sub objPonomar {
 
     my $out = {
         "fastings" => $ponomar->getFastingCode(),
-        "tone" => $ponomar->getToneCode(),
+        "tone" => $ponomar->{_tone},  # perl-ponomar-api has no getter for the numeric tone
     };
 
     $out->{"saints"} = \@saints;
