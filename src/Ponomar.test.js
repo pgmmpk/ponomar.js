@@ -17,7 +17,7 @@ test('smoke', () => {
     assert.equal(p.dRank, 4);
     assert.deepEqual(p.saints, [
         {
-            cid: '9208', info: null, menologion: '', ref: null, src: 'pentecostarion', type: '0',
+            cid: '9208', info: null, menologion: '', ref: null, hymns: null, src: 'pentecostarion', type: '0',
             life: null,
             name: { Nominative: 'Thursday of the 23<sup>rd</sup> week after Pentecost', Short: 'Thursday of the 23<sup>rd</sup> week after Pentecost' },
             services: [
@@ -32,7 +32,7 @@ test('smoke', () => {
             ]
         },
         {
-            cid: '154701', info: null, menologion: '', ref: null, src: 'menaion', type: '4',
+            cid: '154701', info: null, menologion: '', ref: null, hymns: p.saints[1].hymns, src: 'menaion', type: '4', // checked in 'hymns'
             name: { Nominative: 'Synaxis of the Chief of the Heavenly Hosts, Archangel Michael and the Other Heavenly Bodiless Powers: Archangels Gabriel, Raphael, Uriel, Selaphiel, Jehudiel, Barachiel, and Jeremiel', Short: 'Bodiless Hosts' },
             life: {
                 Id: 'bulgakov',
@@ -99,7 +99,7 @@ test('smoke', () => {
             ],
         },
         {
-            cid: '11080000', info: null, menologion: '', ref: null, src: 'menaion', type: '0',
+            cid: '11080000', info: null, menologion: '', ref: null, hymns: null, src: 'menaion', type: '0',
             life: null,
             name: { Nominative: 'Venerable Martha, Princess of Pskov († 1300)', Short: 'Venerable Martha' },
         },
@@ -125,6 +125,16 @@ test('fasting', () => {
     */
     assert.equal(fastingCode, '0000111');
 });
+test('hymns', () => {
+    const date = new JDate({ year: 2026, month: 1, day: 1 });
+    const brief = lang => readSaint(db.lang(lang), date, '010101').hymns?.map(h => [h.kind, h.Tone, h.Podoben, h.Text.trim().split(/\s+/).slice(0, 3).join(' ')]);
+    const slavonic = [['troparion', '1', undefined, 'На прⷭ҇то́лѣ ѻ҆гнезра́чнѣмъ'], ['kontakion', '3', '1', 'Всѣ́хъ гдⷭ҇и ѡ҆брѣ́занїе']];
+    assert.deepEqual(brief('cu'), slavonic);
+    assert.deepEqual(brief('cu/ru'), slavonic); // none of its own: Church Slavonic's stay
+    assert.deepEqual(brief('en'), [['troparion', '1', undefined, 'O Jesus, Who'], ['kontakion', '3', '3026', 'The Lord of']]);
+    assert.equal(brief('fr'), undefined);
+});
+
 test('readSaint', () => {
     const date = new JDate({ year: 2026, month: 12, day: 6 });
     const nicholas = readSaint(db.lang('en'), date, 1635);

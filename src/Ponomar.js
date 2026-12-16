@@ -25,7 +25,7 @@ const maxRank = saints => saints.reduce((max, s) => s.type === null ? max : Math
 
 /** Merges the saint's lives files (every level of the language path, general to specific) into `saint`. */
 function readLives(db, saint, ctx) {
-    Object.assign(saint, { info: null, life: null, name: null, ref: null });
+    Object.assign(saint, { info: null, life: null, name: null, ref: null, hymns: null });
 
     for (const text of db.lives(saint.cid)) {
         const [s, svc] = parseLife(text, { ...ctx, dRank: +saint.type });
@@ -34,6 +34,8 @@ function readLives(db, saint, ctx) {
                 if (value !== null) {
                     saint[key] = { ...saint[key], ...value };
                 }
+            } else if (key === 'hymns') {
+                if (value !== null) saint.hymns = value; // the most specific language that has hymns (cu/ru has none: cu's stay)
             } else {
                 saint[key] = value;
             }

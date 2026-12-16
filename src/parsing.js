@@ -93,6 +93,8 @@ const SERVICES = new Map([
     ['SEXTE', 'sexte'], ['PRIMES', 'prime'], ['TERCE', 'terce'], ['NONE', 'none'],
 ]);
 
+const HYMNS = new Map([['TROPARION', 'troparion'], ['KONTAKION', 'kontakion']]);
+
 export function parseLife(text, context) {
     const services = [];
     const saint = {
@@ -100,9 +102,10 @@ export function parseLife(text, context) {
         life: null,
         name: null,
         ref: null,
+        hymns: null,
     };
 
-    let readingLife = false;
+    let readingLife = false, hymn = null;
     let serviceType;
     for (const e of scanFilter(text, context)) {
         if (e.type === ENTER) {
@@ -139,6 +142,10 @@ export function parseLife(text, context) {
                 const { Cmd, ...life } = attrib;
                 saint.life = { ...life, Text: '' };
                 readingLife = true;
+            } else if (HYMNS.has(tag)) {
+                const { Cmd, ...about } = attrib;
+                hymn = { kind: HYMNS.get(tag), ...about, Text: '' };
+                (saint.hymns ??= []).push(hymn);
             } else if (SERVICES.has(tag)) {
                 serviceType = SERVICES.get(tag);
                 services.push({ type: serviceType, readings: [] });
@@ -146,11 +153,15 @@ export function parseLife(text, context) {
         } else if (e.type === EXIT) {
             if (e.tag === 'LIFE') {
                 readingLife = false;
+            } else if (HYMNS.has(e.tag)) {
+                hymn = null;
             } else if (SERVICES.has(e.tag)) {
                 serviceType = undefined;
             }
         } else if (readingLife) {
             saint.life.Text += e.text.replace(/\r/g, '');
+        } else if (hymn) {
+            hymn.Text += e.text.replace(/\r/g, '');
         }
     }
 

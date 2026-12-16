@@ -130,6 +130,7 @@ test('parseLife', () => {
             Text: 'Life is here'
         },
         ref: null,
+        hymns: null,
         type: '3',
     });
     assert.deepEqual(services, [{
