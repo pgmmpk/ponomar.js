@@ -135,3 +135,8 @@ test('readSaint', () => {
     const fromDay = new Ponomar(db.lang('en'), date).saints.find(s => s.cid === '1635');
     assert.deepEqual(nicholas.name, fromDay.name);
 });
+
+test('a <SERVICE> without Type keeps the rank (cu Nativity: <SERVICE Type="8"/> then hymn blocks)', () => {
+    const p = new Ponomar(db.lang('cu/ru'), new JDate({ year: 2026, month: 12, day: 25 }));
+    assert.equal(p.dayRank, 8);
+});

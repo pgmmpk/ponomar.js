@@ -116,7 +116,9 @@ export function parseLife(text, context) {
                 if (attrib.Type === undefined) {
                     saint.ref = attrib.CId;
                 }
-            } else if (tag === 'SERVICE') {
+            } else if (tag === 'SERVICE' && attrib.Type !== undefined) {
+                // Perl lets every <SERVICE> reset the rank, so a later one without Type wiped it
+                // (e.g. the Nativity in cu: <SERVICE Type="8"/> then <SERVICE> blocks for hymns)
                 saint.type = attrib.Type || null;  // aka rank
                 if (context !== undefined) context.dRank = +saint.type;
             } else if (tag === 'SCRIPTURE') {
