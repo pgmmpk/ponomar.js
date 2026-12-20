@@ -150,3 +150,12 @@ test('a <SERVICE> without Type keeps the rank (cu Nativity: <SERVICE Type="8"/> 
     const p = new Ponomar(db.lang('cu/ru'), new JDate({ year: 2026, month: 12, day: 25 }));
     assert.equal(p.dayRank, 8);
 });
+
+test('readings moved from a neighbour day keep that day (Perl getSaint)', () => {
+    // Tue Jan 21, 2026 (Julian): Monday's readings come over, St Euthymius's day suppressed them on the 20th
+    const p = new Ponomar(db.lang('en'), new JDate({ year: 2026, month: 1, day: 21 }));
+    p.execCommand(Math.max(...p.saints.map(s => Number(s.type) || 0)));
+    const moved = p.saints.flatMap(s => (s.services ?? []).flatMap(v => v.readings ?? [])).filter(r => r.cid);
+    assert.deepEqual(moved.map(r => [r.reading, r.cid]), [['II Pet_1:20-2:9', moved[0].cid], ['Mk_13:9-13', moved[0].cid]]);
+    assert.equal(readSaint(db.lang('en'), p.date, moved[0].cid).name.Nominative.startsWith('Monday'), true);
+});

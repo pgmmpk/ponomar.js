@@ -162,7 +162,7 @@ export default class Ponomar {
             if (s.src !== 'pentecostarion' || s.services === undefined) continue;
             for (const svc of s.services) {
                 if (svc.type === 'liturgy' && svc.readings) {
-                    service.readings = [...(service.readings ?? []), ...svc.readings];
+                    service.readings = [...(service.readings ?? []), ...svc.readings.map(r => ({ ...r, cid: s.cid }))]; // the day they come from, as Perl's getSaint()
                 }
             }
         }
